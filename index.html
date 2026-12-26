@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CatatSuara v1.3.1</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --panel2: #0b1220; --text: #f8fafc; --muted: #94a3b8;
+      --accent: #22c55e; --warn: #f59e0b; --danger: #ef4444; --info: #38bdf8; --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px 14px 32px; }
+    body.is-recording { padding-bottom: 92px; }
+    .app { max-width: 1120px; margin: 0 auto; display: grid; gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button {
+      background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    }
+    button { cursor: pointer; font-weight: 600; min-height: 36px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .primary { background: var(--accent); color: #052e16; border: none; }
+    .warn { background: var(--warn); color: #1c1917; border: none; }
+    .danger { background: var(--danger); color: #fff; border: none; }
+    .info { background: var(--info); color: #082f49; border: none; }
+    .ghost { background: transparent; border: 1px solid var(--border); }
+    .mode-btn.active { outline: 2px solid #fff; transform: translateY(-1px); }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--panel2); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: 2.1fr 1fr; gap: 12px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .log { max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .entry { background: var(--panel2); border-left: 4px solid var(--accent); padding: 9px 11px; border-radius: 8px; }
+    .entry.qa { border-left-color: var(--warn); }
+    .entry.skip { border-left-color: var(--danger); opacity: .8; }
+    .meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 6px; flex-wrap: wrap; }
+    .interim { color: var(--muted); font-style: italic; min-height: 20px; margin-top: 8px; font-size: 13px; }
+    .session-item { padding: 9px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; background: var(--panel2); }
+    .session-item:hover { border-color: var(--accent); }
+    .small { font-size: 12px; color: var(--muted); }
+    .summary-box { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 8px; white-space: pre-wrap; font-size: 13px; }
+    mark { background: #fde047; color: #111827; padding: 0 2px; border-radius: 3px; }
+    details summary { cursor: pointer; font-weight: 600; font-size: 13px; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+    .sticky-bar {
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+      background: rgba(15, 23, 42, .95); backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border); padding: 8px 12px;
+    }
+    body.is-recording .sticky-bar { display: block; }
+    .sticky-inner { max-width: 1120px; margin: 0 auto; display: flex; gap: 6px; }
+    .sticky-inner .mode-btn { flex: 1; min-height: 42px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none;
+      align-items: center; justify-content: center; z-index: 60; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 540px; max-height: 82vh; overflow-y: auto; }
+    .gloss-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .toast {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(16px);
+      background: #020617; color: #f8fafc; border: 1px solid #475569;
+      padding: 9px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; z-index: 80;
+      max-width: 92vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+
+  <!-- PWA Meta Tags (HTML to App Converter) -->
+  <meta name="theme-color" content="#6366f1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CatatSuara v">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <h2 style="margin:0;">CatatSuara v1.3.1</h2>
+          <div class="small" id="statsText">0 baris • 0 kata • Durasi 00:00</div>
+        </div>
+        <div class="row">
+          <button id="openGlossaryBtn" class="ghost">Kamus Kata</button>
+          <span id="statusBadge" class="badge">IDLE</span>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
+        <input id="titleInput" placeholder="Judul catatan / rekaman" style="flex:1; min-width:170px;" />
+        <input id="speakerInput" placeholder="Sumber / pembicara (opsional)" style="width:190px;" />
+        <button id="newBtn" class="ghost">Catatan Baru</button>
+        <button id="startBtn" class="primary">Mulai</button>
+        <button id="pauseBtn" class="ghost" disabled>Jeda</button>
+        <button id="stopBtn" class="danger" disabled>Simpan</button>
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
+        <span class="small">Tag:</span>
+        <button class="ghost mode-btn active" data-mode="auto">Auto</button>
+        <button class="primary mode-btn" data-mode="lecture">Catatan</button>
+        <button class="warn mode-btn" data-mode="qa">Tanya</button>
+        <button class="danger mode-btn" data-mode="skip">Skip</button>
+      </div>
+
+      <details style="margin-top: 10px;">
+        <summary class="small">Opsi lanjutan</summary>
+        <div class="row" style="margin-top: 8px;">
+          <label class="small"><input type="checkbox" id="wakeLockChk" /> Jaga layar</label>
+          <label class="small"><input type="checkbox" id="autoResumeChk" /> Auto-lanjut</label>
+          <label class="small"><input type="checkbox" id="autoFixArab" checked /> Koreksi kata</label>
+          <label class="small"><input type="checkbox" id="autoSkipChat" checked /> Skip jeda pendek</label>
+          <select id="qaActionSelect">
+            <option value="keep_tagged">Tanya: Simpan [TANYA]</option>
+            <option value="ignore">Tanya: Abaikan</option>
+          </select>
+        </div>
+      </details>
+
+      <div id="interimBox" class="interim">Siap dipakai. Bisa rekam live, putar audio, atau impor teks.</div>
+    </div>
+
+    <div class="card">
+      <details open>
+        <summary>Audio / Video & Impor</summary>
+        <div class="row" style="margin-top: 10px;">
+          <input type="file" id="mediaInput" accept="audio/*,video/*" />
+          <button id="clearMediaBtn" class="ghost" disabled>Lepas File</button>
+          <button id="playTranscribeBtn" class="info" disabled>Putar & Rekam</button>
+          <button id="importSrtBtn" class="ghost">Import .SRT / .TXT</button>
+          <input type="file" id="srtFileInput" accept=".srt,.txt" hidden />
+        </div>
+        <video id="mediaPlayer" controls style="width:100%; max-height:190px; margin-top:10px; display:none; border-radius:8px; background:#000;"></video>
+      </details>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <h3 style="margin:0;">Catatan Aktif</h3>
+          <div class="row">
+            <select id="viewFilter">
+              <option value="all">Semua</option>
+              <option value="lecture">Catatan</option>
+              <option value="qa">Tanya</option>
+            </select>
+            <input id="sessionSearch" placeholder="Cari..." style="width:130px;" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top: 8px;">
+          <button id="addManualBtn" class="ghost">+ Baris Manual</button>
+          <button id="fixAllBtn" class="ghost">Koreksi</button>
+          <button id="summaryBtn" class="info">Ringkas</button>
+          <button id="copyAllBtn" class="ghost">Copy</button>
+          <select id="exportSelect"><option value="">Ekspor…</option><option value="md">.MD</option><option value="txt">.TXT</option><option value="json">.JSON</option></select>
+        </div>
+
+        <div class="row" style="margin-top: 8px;">
+          <label class="small"><input type="checkbox" id="selectAllChk" /> Pilih semua</label>
+          <button id="bulkToQaBtn" class="ghost" style="padding:4px 8px; font-size:12px;" disabled>Tag Tanya</button>
+          <button id="bulkToLectureBtn" class="ghost" style="padding:4px 8px; font-size:12px;" disabled>Tag Catatan</button>
+          <button id="bulkDeleteBtn" class="ghost" style="padding:4px 8px; font-size:12px; color:#fca5a5;" disabled>Hapus</button>
+        </div>
+
+        <div id="summaryBox" class="summary-box" style="display:none;"></div>
+        <div id="logBox" class="log"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <h3 style="margin:0;">Riwayat</h3>
+          <div class="row">
+            <button id="backupAllBtn" class="ghost">Backup</button>
+            <button id="importJsonBtn" class="ghost">Restore</button>
+            <input type="file" id="jsonFileInput" accept=".json" hidden />
+          </div>
+        </div>
+        <input id="historySearch" placeholder="Cari judul, sumber, atau isi..." style="width:100%; margin-top:8px;" />
+        <div id="sessionsBox" style="margin-top:10px; max-height:460px; overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sticky-bar">
+    <div class="sticky-inner">
+      <button class="ghost mode-btn active" data-mode="auto">Auto</button>
+      <button class="primary mode-btn" data-mode="lecture">Catatan</button>
+      <button class="warn mode-btn" data-mode="qa">Tanya</button>
+      <button class="danger mode-btn" data-mode="skip">Skip</button>
+    </div>
+  </div>
+
+  <div id="glossaryModal" class="modal-backdrop" onclick="if(event.target===this) closeGlossary()">
+    <div class="card modal">
+      <div class="row" style="justify-content:space-between;">
+        <h3 style="margin:0;">Kamus Kata</h3>
+        <button class="ghost" onclick="closeGlossary()">Tutup</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <input id="glossFrom" placeholder="Salah tangkap / typo" style="flex:1;" />
+        <input id="glossTo" placeholder="Perbaikan" style="flex:1;" />
+        <button id="addGlossBtn" class="primary">Tambah</button>
+      </div>
+      <div id="glossaryList" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const DB_NAME = 'catatsuara_db_v13', STORE = 'sessions', GLOSS_KEY = 'catatsuara_gloss_v13', DRAFT_KEY = 'catatsuara_draft_v13';
+    const DEFAULT_GLOSS = [
+      ['insya allah', 'Insyaallah'],
+      ['alhamdulillah', 'Alhamdulillah'],
+      ['subhanallah', 'Subhanallah'],
+      ['masya allah', 'Masyaallah'],
+      ['assalamualaikum', 'Assalamualaikum'],
+      ['waalaikumsalam', 'Waalaikumsalam']
+    ];
+
+    let db, recognition, isRecording = false, isPaused = false, pausedByBg = false, lastErrAt = 0;
+    let currentMode = 'auto', wakeLock = null, currentMediaUrl = null;
+    let currentEntries = [], selectedIdx = new Set(), lastFinalAt = Date.now(), activeSessionId = null;
+    let timerInterval = null, elapsedSec = 0, toastTimer = null;
+
+    const el = id => document.getElementById(id);
+    const nowTime = () => new Date().toLocaleTimeString('id-ID', { hour12: false });
+    const escapeHtml = s => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+    function showToast(msg) {
+      const t = el('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+    }
+
+    function syncBulkButtons() {
+      const hasSel = selectedIdx.size > 0;
+      el('bulkToQaBtn').disabled = !hasSel;
+      el('bulkToLectureBtn').disabled = !hasSel;
+      el('bulkDeleteBtn').disabled = !hasSel;
+    }
+
+    function saveDraftMeta() {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+          title: el('titleInput').value,
+          speaker: el('speakerInput').value
+        }));
+      } catch (_) {}
+    }
+
+    function loadDraftMeta() {
+      try {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (!el('titleInput').value && d.title) el('titleInput').value = d.title;
+        if (!el('speakerInput').value && d.speaker) el('speakerInput').value = d.speaker;
+      } catch (_) {}
+    }
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => { elapsedSec++; updateStats(); }, 1000);
+    }
+
+    function syncPauseButton() {
+      const btn = el('pauseBtn');
+      if (!isRecording) {
+        btn.disabled = true;
+        btn.textContent = 'Jeda';
+        btn.classList.remove('warn');
+        return;
+      }
+      btn.disabled = false;
+      btn.textContent = isPaused ? (pausedByBg ? 'Lanjut (BG)' : 'Lanjut') : 'Jeda';
+      btn.classList.toggle('warn', isPaused);
+    }
+
+    function setPaused(paused, byBg = false) {
+      if (!isRecording) return;
+      isPaused = paused;
+      pausedByBg = paused ? byBg : false;
+      syncPauseButton();
+      if (paused) {
+        clearInterval(timerInterval);
+        document.body.classList.remove('is-recording');
+        el('statusBadge').textContent = byBg ? 'PAUSED (BG)' : 'PAUSED';
+        try { recognition?.stop(); } catch (_) {}
+        el('interimBox').textContent = byBg ? 'Dijeda otomatis saat pindah aplikasi.' : 'Dijeda.';
+      } else {
+        document.body.classList.add('is-recording');
+        el('statusBadge').textContent = 'RECORDING';
+        startTimer();
+        try { recognition?.start(); } catch (_) {}
+        el('interimBox').textContent = 'Mendengarkan...';
+      }
+    }
+
+    function getGlossary() {
+      try {
+        const raw = localStorage.getItem(GLOSS_KEY);
+        return raw ? JSON.parse(raw) : DEFAULT_GLOSS;
+      } catch { return DEFAULT_GLOSS; }
+    }
+    function setGlossary(list) { localStorage.setItem(GLOSS_KEY, JSON.stringify(list)); }
+
+    function fixTerms(text) {
+      let out = text;
+      for (const [from, to] of getGlossary()) {
+        const re = new RegExp(`\\b${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+        out = out.replace(re, to);
+      }
+      return out;
+    }
+
+    function openDB() {
+      return new Promise((res, rej) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+      });
+    }
+
+    function updateStats() {
+      const words = currentEntries.reduce((acc, e) => acc + e.text.trim().split(/\s+/).filter(Boolean).length, 0);
+      const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
+      el('statsText').textContent = `${currentEntries.length} baris • ${words} kata • Durasi ${mm}:${ss}`;
+    }
+
+    async function saveSession() {
+      if (!currentEntries.length && !activeSessionId) return;
+      const session = {
+        id: activeSessionId || 'ses_' + Date.now(),
+        title: el('titleInput').value.trim() || 'Catatan Tanpa Judul',
+        speaker: el('speakerInput').value.trim() || '-',
+        savedAt: new Date().toISOString(),
+        elapsedSec,
+        entries: currentEntries
+      };
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(session);
+      await new Promise(r => tx.oncomplete = r);
+      activeSessionId = session.id;
+      renderSessions();
+    }
+
+    function getAllSessions() {
+      return new Promise(res => {
+        const tx = db.transaction(STORE, 'readonly');
+        const req = tx.objectStore(STORE).getAll();
+        req.onsuccess = () => res(req.result.sort((a, b) => b.savedAt.localeCompare(a.savedAt)));
+      });
+    }
+
+    async function renderSessions() {
+      const q = el('historySearch').value.trim().toLowerCase();
+      const list = await getAllSessions();
+      const filtered = list.filter(s => {
+        if (!q) return true;
+        const body = (s.entries || []).map(e => e.text).join(' ').toLowerCase();
+        return s.title.toLowerCase().includes(q) || s.speaker.toLowerCase().includes(q) || body.includes(q);
+      });
+      el('sessionsBox').innerHTML = filtered.map(s => `
+        <div class="session-item" onclick="loadSession('${s.id}')">
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <strong>${escapeHtml(s.title)}</strong>
+            <button class="ghost" style="padding:2px 6px; font-size:11px; min-height:24px;" onclick="event.stopPropagation(); deleteSession('${s.id}')">Hapus</button>
+          </div>
+          <div class="small">${escapeHtml(s.speaker)} • ${(s.entries || []).length} baris</div>
+        </div>
+      `).join('') || '<div class="small">Belum ada riwayat.</div>';
+    }
+
+    window.loadSession = async (id) => {
+      const s = (await getAllSessions()).find(x => x.id === id);
+      if (!s) return;
+      activeSessionId = s.id;
+      el('titleInput').value = s.title;
+      el('speakerInput').value = s.speaker;
+      saveDraftMeta();
+      currentEntries = s.entries || [];
+      elapsedSec = s.elapsedSec || 0;
+      selectedIdx.clear();
+      el('selectAllChk').checked = false;
+      el('summaryBox').style.display = 'none';
+      renderEntries(); updateStats(); syncBulkButtons();
+      showToast('Sesi dimuat');
+    };
+
+    window.deleteSession = async (id) => {
+      if (!confirm('Hapus sesi ini?')) return;
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(id);
+      await new Promise(r => tx.oncomplete = r);
+      if (activeSessionId === id) { activeSessionId = null; currentEntries = []; elapsedSec = 0; renderEntries(); updateStats(); }
+      renderSessions();
+      showToast('Sesi dihapus');
+    };
+
+    function classifyText(text) {
+      if (currentMode !== 'auto') return currentMode;
+      const t = text.toLowerCase().trim();
+      const gapSec = (Date.now() - lastFinalAt) / 1000;
+      if (t.endsWith('?') || /(pertanyaan|mau tanya|nanya)/i.test(t)) return 'qa';
+      if (el('autoSkipChat').checked && gapSec > 18 && t.split(' ').length <= 3) return 'skip';
+      return 'lecture';
+    }
+
+    function addEntry(type, text) {
+      const clean = text.trim();
+      if (!clean) return;
+      const finalText = el('autoFixArab').checked ? fixTerms(clean) : clean;
+      currentEntries.push({ time: nowTime(), type, text: finalText });
+      renderEntries(); updateStats(); saveSession();
+    }
+
+    function highlight(text, q) {
+      const safe = escapeHtml(text);
+      if (!q) return safe;
+      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      return safe.replace(re, '<mark>$1</mark>');
+    }
+
+    function renderEntries() {
+      const q = el('sessionSearch').value.trim();
+      const filter = el('viewFilter').value;
+      el('logBox').innerHTML = currentEntries.map((e, i) => {
+        if (filter !== 'all' && e.type !== filter) return '';
+        if (q && !e.text.toLowerCase().includes(q.toLowerCase())) return '';
+        const checked = selectedIdx.has(e) ? 'checked' : '';
+        const cls = e.type === 'qa' ? 'qa' : (e.type === 'skip' ? 'skip' : '');
+        const label = e.type === 'qa' ? 'TANYA' : (e.type === 'skip' ? 'SKIP' : 'CATATAN');
+        return `
+          <div class="entry ${cls}">
+            <div class="meta">
+              <span><input type="checkbox" ${checked} onchange="toggleSelect(${i}, this.checked)" /> [${e.time}] • ${label}</span>
+              <span class="row" style="gap:4px;">
+                <button class="ghost" style="padding:2px 6px; font-size:11px; min-height:24px;" onclick="toggleType(${i})">Ubah Tag</button>
+                <button class="ghost" style="padding:2px 6px; font-size:11px; min-height:24px;" onclick="editEntry(${i})">Edit</button>
+                <button class="ghost" style="padding:2px 6px; font-size:11px; min-height:24px; color:#fca5a5;" onclick="removeEntry(${i})">Hapus</button>
+              </span>
+            </div>
+            <div>${highlight(e.text, q)}</div>
+          </div>`;
+      }).join('') || '<div class="small">Belum ada baris. Tambah manual, impor .SRT/.TXT, atau rekam.</div>';
+      syncBulkButtons();
+    }
+
+    window.toggleSelect = (i, on) => { on ? selectedIdx.add(currentEntries[i]) : selectedIdx.delete(currentEntries[i]); syncBulkButtons(); };
+    window.toggleType = (i) => {
+      currentEntries[i].type = currentEntries[i].type === 'qa' ? 'lecture' : 'qa';
+      renderEntries(); saveSession();
+    };
+    window.editEntry = (i) => { const v = prompt('Edit baris:', currentEntries[i].text); if (v === null) return; currentEntries[i].text = v.trim(); renderEntries(); updateStats(); saveSession(); };
+    window.removeEntry = (i) => { selectedIdx.delete(currentEntries[i]); currentEntries.splice(i, 1); renderEntries(); updateStats(); saveSession(); };
+
+    el('newBtn').onclick = async () => {
+      if (isRecording) { showToast('Tekan Simpan dulu'); return; }
+      await saveSession();
+      activeSessionId = null; currentEntries = []; elapsedSec = 0; selectedIdx.clear();
+      el('titleInput').value = ''; el('speakerInput').value = '';
+      el('selectAllChk').checked = false; el('summaryBox').style.display = 'none';
+      el('statusBadge').textContent = 'IDLE';
+      saveDraftMeta(); renderEntries(); updateStats(); showToast('Catatan baru');
+    };
+
+    el('addManualBtn').onclick = () => {
+      const v = prompt('Tulis catatan / poin:');
+      if (!v) return;
+      addEntry(currentMode === 'qa' ? 'qa' : 'lecture', v);
+      showToast('Baris ditambahkan');
+    };
+
+    el('selectAllChk').onchange = (e) => {
+      selectedIdx.clear();
+      if (e.target.checked) currentEntries.forEach(e => selectedIdx.add(e));
+      renderEntries();
+    };
+    el('bulkToQaBtn').onclick = () => { selectedIdx.forEach(e => { e.type = 'qa'; }); renderEntries(); saveSession(); showToast('Tag: Tanya'); };
+    el('bulkToLectureBtn').onclick = () => { selectedIdx.forEach(e => { e.type = 'lecture'; }); renderEntries(); saveSession(); showToast('Tag: Catatan'); };
+    el('bulkDeleteBtn').onclick = () => {
+      if (!confirm(`Hapus ${selectedIdx.size} baris terpilih?`)) return;
+      currentEntries = currentEntries.filter(e => !selectedIdx.has(e));
+      selectedIdx.clear(); el('selectAllChk').checked = false;
+      renderEntries(); updateStats(); saveSession(); showToast('Baris dihapus');
+    };
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    }
+    document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+    function setupSpeech() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        el('interimBox').textContent = 'Speech API tidak tersedia di WebView ini. Pakai + Baris Manual atau Import .SRT/.TXT.';
+        showToast('Speech API tidak tersedia');
+        return null;
+      }
+      const r = new SR();
+      r.lang = 'id-ID'; r.continuous = true; r.interimResults = true;
+      r.onresult = (ev) => {
+        if (!isRecording || isPaused || document.hidden) return;
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = ev.results[i][0].transcript.trim();
+          if (ev.results[i].isFinal) {
+            const kind = classifyText(t);
+            lastFinalAt = Date.now();
+            if (kind === 'skip') el('interimBox').textContent = `[Skip] ${t}`;
+            else if (kind === 'qa' && el('qaActionSelect').value === 'ignore') el('interimBox').textContent = `[Diabaikan] ${t}`;
+            else addEntry(kind, t);
+          } else interim += t + ' ';
+        }
+        el('interimBox').textContent = interim || 'Mendengarkan...';
+      };
+      r.onerror = e => {
+        if (!isRecording || isPaused || document.hidden) return;
+        const now = Date.now();
+        if (now - lastErrAt < 2500) return;
+        lastErrAt = now;
+        el('interimBox').textContent = 'Error mic: ' + e.error;
+      };
+      r.onend = () => { if (isRecording && !isPaused && !document.hidden) { try { r.start(); } catch (_) {} } };
+      return r;
+    }
+
+    async function toggleWakeLock(enable) {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        if (enable && !wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+        else if (!enable && wakeLock) { await wakeLock.release(); wakeLock = null; }
+      } catch (_) {}
+    }
+    el('wakeLockChk').onchange = e => toggleWakeLock(e.target.checked);
+    el('titleInput').addEventListener('input', saveDraftMeta);
+    el('speakerInput').addEventListener('input', saveDraftMeta);
+
+    el('startBtn').onclick = async () => {
+      if (!recognition) recognition = setupSpeech();
+      if (!recognition) return;
+      if (!activeSessionId) { currentEntries = []; elapsedSec = 0; }
+      isRecording = true; isPaused = false; pausedByBg = false;
+      document.body.classList.add('is-recording');
+      syncPauseButton(); startTimer();
+      if (el('wakeLockChk').checked) await toggleWakeLock(true);
+      el('startBtn').disabled = true; el('stopBtn').disabled = false;
+      el('statusBadge').textContent = 'RECORDING';
+      try { recognition.start(); } catch (_) {}
+    };
+
+    el('pauseBtn').onclick = () => { if (isRecording) setPaused(!isPaused, false); };
+
+    el('stopBtn').onclick = async () => {
+      isRecording = false; isPaused = false; pausedByBg = false;
+      clearInterval(timerInterval);
+      document.body.classList.remove('is-recording');
+      syncPauseButton();
+      try { recognition?.stop(); } catch (_) {}
+      await toggleWakeLock(false);
+      el('startBtn').disabled = false; el('stopBtn').disabled = true;
+      el('statusBadge').textContent = 'SAVED';
+      await saveSession();
+      localStorage.removeItem(DRAFT_KEY);
+      showToast('Tersimpan');
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (!isRecording) return;
+      if (document.hidden) { if (!isPaused) setPaused(true, true); }
+      else if (pausedByBg && el('autoResumeChk').checked) setPaused(false, false);
+    });
+
+    el('sessionSearch').oninput = renderEntries;
+    el('viewFilter').onchange = renderEntries;
+    el('historySearch').oninput = renderSessions;
+
+    el('fixAllBtn').onclick = () => {
+      currentEntries.forEach(e => { e.text = fixTerms(e.text); });
+      renderEntries(); saveSession(); showToast('Kata dikoreksi');
+    };
+
+    el('summaryBtn').onclick = () => {
+      const notes = currentEntries.filter(e => e.type === 'lecture').map(e => e.text);
+      const qas = currentEntries.filter(e => e.type === 'qa').map(e => e.text);
+      const picks = notes.filter(t => t.split(' ').length >= 6).slice(0, 5);
+      el('summaryBox').textContent =
+        `Ringkasan Lokal\n• Baris: ${currentEntries.length} (Catatan: ${notes.length}, Tanya: ${qas.length})\n• Poin utama:\n` +
+        (picks.map(p => `  - ${p}`).join('\n') || '  - (Belum cukup panjang)') +
+        (qas.length ? `\n• Tanya:\n` + qas.slice(0, 4).map(q => `  - ${q}`).join('\n') : '');
+      el('summaryBox').style.display = 'block';
+    };
+
+    async function copyTextSafe(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+      } catch (_) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (_) { return false; }
+    }
+
+    async function downloadFile(name, text, type) {
+      const inWebView = window.Capacitor?.isNativePlatform?.() || /; wv\)/.test(navigator.userAgent);
+      if (!inWebView) {
+        try {
+          const url = URL.createObjectURL(new Blob([text], { type }));
+          const a = document.createElement('a');
+          a.href = url; a.download = name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          showToast(`Unduhan dimulai: ${name}`);
+          return;
+        } catch (_) {}
+      }
+      const ok = await copyTextSafe(text);
+      showToast(ok ? `File tidak bisa diunduh, isi ${name} disalin` : `Gagal ekspor ${name}`);
+    }
+
+    const buildMarkdown = () => {
+      const title = el('titleInput').value || 'Catatan';
+      const speaker = el('speakerInput').value || '-';
+      return `# ${title}\n**Sumber:** ${speaker}\n\n` +
+        currentEntries.map(e => `- **[${e.time}]** ${e.type === 'qa' ? '*(Tanya)* ' : ''}${e.text}`).join('\n');
+    };
+
+    el('copyAllBtn').onclick = async () => showToast((await copyTextSafe(buildMarkdown())) ? 'Tersalin' : 'Gagal copy');
+    const exporters = {
+md: () => downloadFile((el('titleInput').value || 'catatan') + '.md', buildMarkdown(), 'text/markdown'),
+txt: () => downloadFile((el('titleInput').value || 'catatan') + '.txt', currentEntries.map(e => `[${e.time}] [${e.type.toUpperCase()}] ${e.text}`).join('\n'), 'text/plain'),
+json: () => downloadFile((el('titleInput').value || 'catatan') + '.json', JSON.stringify({ title: el('titleInput').value, speaker: el('speakerInput').value, entries: currentEntries }, null, 2), 'application/json'),
+};
+    el('exportSelect').onchange = e => { const f = exporters[e.target.value]; e.target.value = ''; if (f) f(); };
+
+    el('backupAllBtn').onclick = async () => {
+      const all = await getAllSessions();
+      downloadFile(`catatsuara-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({ version: '1.3.1', glossary: getGlossary(), sessions: all }, null, 2), 'application/json');
+    };
+    el('importJsonBtn').onclick = () => el('jsonFileInput').click();
+    el('jsonFileInput').onchange = async (ev) => {
+      const file = ev.target.files[0]; if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (Array.isArray(data.glossary)) setGlossary(data.glossary);
+        const tx = db.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+        if (Array.isArray(data.sessions)) for (const s of data.sessions) store.put(s);
+        else if (Array.isArray(data.entries)) store.put({ id: 'imp_' + Date.now(), title: data.title || file.name, speaker: data.speaker || '-', savedAt: new Date().toISOString(), entries: data.entries });
+        await new Promise(r => tx.oncomplete = r);
+        renderSessions(); showToast('Restore berhasil');
+      } catch (_) { showToast('JSON tidak valid'); }
+      finally { ev.target.value = ''; }
+    };
+
+    function clearMediaFile() {
+      const p = el('mediaPlayer');
+      p.pause(); p.removeAttribute('src'); p.load(); p.style.display = 'none';
+      if (currentMediaUrl) { URL.revokeObjectURL(currentMediaUrl); currentMediaUrl = null; }
+      el('mediaInput').value = '';
+      el('clearMediaBtn').disabled = true;
+      el('playTranscribeBtn').disabled = true;
+      showToast('File dilepas');
+    }
+
+    el('clearMediaBtn').onclick = clearMediaFile;
+    el('mediaInput').onchange = (ev) => {
+      const file = ev.target.files[0]; if (!file) return;
+      if (currentMediaUrl) URL.revokeObjectURL(currentMediaUrl);
+      currentMediaUrl = URL.createObjectURL(file);
+      const p = el('mediaPlayer');
+      p.src = currentMediaUrl; p.style.display = 'block';
+      el('clearMediaBtn').disabled = false; el('playTranscribeBtn').disabled = false;
+      if (!el('titleInput').value) { el('titleInput').value = file.name.replace(/\.[^.]+$/, ''); saveDraftMeta(); }
+      showToast(`File dimuat: ${file.name}`);
+    };
+    el('playTranscribeBtn').onclick = () => { el('mediaPlayer').play(); if (!isRecording) el('startBtn').click(); };
+
+    el('importSrtBtn').onclick = () => el('srtFileInput').click();
+    el('srtFileInput').onchange = async (ev) => {
+      const file = ev.target.files[0]; if (!file) return;
+      const lines = (await file.text()).split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^\d+$/.test(l) && !/-->/.test(l));
+      currentEntries = lines.map(l => ({ time: nowTime(), type: classifyText(l), text: el('autoFixArab').checked ? fixTerms(l) : l }));
+      if (!el('titleInput').value) { el('titleInput').value = file.name.replace(/\.[^.]+$/, ''); saveDraftMeta(); }
+      activeSessionId = null; selectedIdx.clear(); renderEntries(); updateStats(); saveSession();
+      showToast(`Diimpor: ${currentEntries.length} baris`);
+      ev.target.value = '';
+    };
+
+    function renderGlossary() {
+      const list = getGlossary();
+      el('glossaryList').innerHTML = list.map(([from, to], i) => `
+        <div class="gloss-row">
+          <span><code>${escapeHtml(from)}</code> → <strong>${escapeHtml(to)}</strong></span>
+          <button class="ghost" style="padding:2px 8px; min-height:26px;" onclick="delGloss(${i})">Hapus</button>
+        </div>
+      `).join('');
+    }
+    window.delGloss = (i) => { const list = getGlossary(); list.splice(i, 1); setGlossary(list); renderGlossary(); };
+    el('openGlossaryBtn').onclick = () => { renderGlossary(); el('glossaryModal').classList.add('open'); };
+    window.closeGlossary = () => el('glossaryModal').classList.remove('open');
+    el('addGlossBtn').onclick = () => {
+      const from = el('glossFrom').value.trim().toLowerCase();
+      const to = el('glossTo').value.trim();
+      if (!from || !to) return;
+      const list = getGlossary(); list.unshift([from, to]); setGlossary(list);
+      el('glossFrom').value = ''; el('glossTo').value = '';
+      renderGlossary(); showToast('Ditambahkan');
+    };
+
+    (async () => {
+      db = await openDB();
+      loadDraftMeta();
+      syncPauseButton();
+      syncBulkButtons();
+      renderSessions();
+      updateStats();
+    })();
+  </script>
+
+  <!-- Registrasi Service Worker PWA -->
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function (err) {
+          console.warn("SW register gagal:", err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
